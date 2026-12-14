@@ -133,12 +133,57 @@
         </div>
       </section>
 
-      <!-- TAB 2: SCHEDULE / CALENDAR -->
-      <section class="tab-panel" id="tab-calendar" data-tab-panel="calendar" aria-label="Schedule" hidden>
-        <div class="week-strip" id="weekStrip"></div>
-        <div class="timeline-card">
-          <p class="section-mini-label" id="timelineHeading">Scheduled timeline</p>
-          <ul class="timeline-list" id="timelineList"></ul>
+      <!-- TAB 2: FULL-MONTH SCHEDULE -->
+      <section class="tab-panel" id="tab-calendar" data-tab-panel="calendar" aria-label="Monthly schedule" hidden>
+        <div class="month-card">
+          <div class="month-nav">
+            <button type="button" class="month-nav-btn pressable" id="prevMonthBtn" aria-label="Previous month">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="15 18 9 12 15 6"/>
+              </svg>
+            </button>
+
+            <div class="month-label-group">
+              <h2 class="month-label" id="calendarMonthLabel">December 2026</h2>
+              <button type="button" class="today-jump-btn pressable" id="jumpTodayBtn" hidden>Today</button>
+            </div>
+
+            <button type="button" class="month-nav-btn pressable" id="nextMonthBtn" aria-label="Next month">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="9 18 15 12 9 6"/>
+              </svg>
+            </button>
+          </div>
+
+          <div class="weekday-row" aria-hidden="true">
+            <span>M</span>
+            <span>T</span>
+            <span>W</span>
+            <span>T</span>
+            <span>F</span>
+            <span>S</span>
+            <span>S</span>
+          </div>
+
+          <div class="month-grid" id="monthGrid" role="grid" aria-label="Select a date"></div>
+        </div>
+
+        <div class="day-schedule-header">
+          <div>
+            <p class="day-schedule-title" id="selectedDateHeading">Today</p>
+            <p class="day-schedule-sub" id="selectedDateCount">0 tasks scheduled</p>
+          </div>
+          <button type="button" class="add-day-btn pressable" id="addScheduleTaskBtn">
+            <span aria-hidden="true">+</span> Add
+          </button>
+        </div>
+
+        <div class="task-list-scroll">
+          <ul class="task-list" id="scheduleTaskList"></ul>
+          <div class="schedule-empty" id="scheduleEmpty" hidden>
+            <p>Nothing scheduled for this day.</p>
+            <span>Tap <strong>+ Add</strong> to schedule a task on this date.</span>
+          </div>
         </div>
       </section>
 
@@ -154,65 +199,90 @@
         <div class="filter-chips" id="filterChips">
           <button type="button" class="filter-chip pressable is-active" data-filter="All">All</button>
           <button type="button" class="filter-chip pressable" data-filter="Work">Work</button>
+          <button type="button" class="filter-chip pressable" data-filter="Study">Study</button>
+          <button type="button" class="filter-chip pressable" data-filter="Sleep">Sleep</button>
+          <button type="button" class="filter-chip pressable" data-filter="Eat">Eat</button>
+          <button type="button" class="filter-chip pressable" data-filter="Fitness">Fitness</button>
+          <button type="button" class="filter-chip pressable" data-filter="Health">Health</button>
           <button type="button" class="filter-chip pressable" data-filter="Home">Home</button>
           <button type="button" class="filter-chip pressable" data-filter="Trip">Trip</button>
           <button type="button" class="filter-chip pressable" data-filter="Design">Design</button>
+          <button type="button" class="filter-chip pressable" data-filter="Errands">Errands</button>
         </div>
         <div class="task-list-scroll">
           <ul class="task-list" id="searchResults"></ul>
         </div>
       </section>
 
-      <!-- TAB 4: PROFILE & ANDROID INSTALL -->
+      <!-- TAB 4: PROFILE & NAMES -->
       <section class="tab-panel" id="tab-profile" data-tab-panel="profile" aria-label="Profile and settings" hidden>
-        <div class="profile-card">
-          <div class="profile-avatar" aria-hidden="true">T</div>
-          <div class="profile-info">
-            <p class="profile-name">Today Workspace</p>
-            <p class="profile-meta" id="pwaStatusLabel">Offline-ready app · Local sync</p>
+        <div class="profile-scroll">
+          <!-- Active Profile Card -->
+          <div class="profile-card">
+            <div class="profile-avatar" id="activeProfileAvatar" aria-hidden="true">T</div>
+            <div class="profile-info">
+              <p class="profile-name" id="activeProfileName">Today Workspace</p>
+              <p class="profile-meta" id="activeProfileRole">Personal · Local sync</p>
+            </div>
+            <button type="button" class="pill-action-btn pressable" id="editActiveProfileBtn">Edit</button>
           </div>
-        </div>
 
-        <div class="stats-grid">
-          <div class="stat-box">
-            <strong id="statTotal">5</strong>
-            <span>Total</span>
+          <!-- Saved Names / Profiles Directory -->
+          <div class="names-card">
+            <div class="names-head">
+              <div>
+                <p class="names-title">Saved names</p>
+                <p class="names-sub">Add names, switch, or edit details</p>
+              </div>
+              <button type="button" class="add-day-btn pressable" id="addNameBtn">
+                <span aria-hidden="true">+</span> Add name
+              </button>
+            </div>
+            <ul class="names-list" id="namesList"></ul>
           </div>
-          <div class="stat-box">
-            <strong id="statDone">0</strong>
-            <span>Done</span>
-          </div>
-          <div class="stat-box">
-            <strong id="statFocus">Off</strong>
-            <span>Focus</span>
-          </div>
-        </div>
 
-        <div class="progress-card">
-          <div class="progress-head">
-            <span>Daily progress</span>
-            <strong id="progressPercent">0%</strong>
+          <!-- Stats & Progress -->
+          <div class="stats-grid">
+            <div class="stat-box">
+              <strong id="statTotal">5</strong>
+              <span>Total</span>
+            </div>
+            <div class="stat-box">
+              <strong id="statDone">0</strong>
+              <span>Done</span>
+            </div>
+            <div class="stat-box">
+              <strong id="statFocus">Off</strong>
+              <span>Focus</span>
+            </div>
           </div>
-          <div class="progress-track">
-            <div class="progress-fill" id="progressFill" style="width: 0%"></div>
-          </div>
-        </div>
 
-        <!-- Install on Android Card -->
-        <div class="install-card" id="installCard">
-          <div class="install-copy">
-            <p class="install-title">Use as an Android app</p>
-            <p class="install-sub" id="installHint">
-              Install to your Android home screen for full-screen launch and offline access.
-            </p>
+          <div class="progress-card">
+            <div class="progress-head">
+              <span>Overall progress</span>
+              <strong id="progressPercent">0%</strong>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+            </div>
           </div>
-          <button type="button" class="cta-btn cta-btn-sm pressable" id="installAppBtn" hidden>
-            Install on Android
-          </button>
-        </div>
 
-        <div class="profile-actions">
-          <button type="button" class="secondary-btn pressable" id="resetDemoBtn">Restore sample tasks</button>
+          <!-- Install on Android Card -->
+          <div class="install-card" id="installCard">
+            <div class="install-copy">
+              <p class="install-title">Use as an Android app</p>
+              <p class="install-sub" id="installHint">
+                Install to your Android home screen for full-screen launch and offline access.
+              </p>
+            </div>
+            <button type="button" class="cta-btn cta-btn-sm pressable" id="installAppBtn" hidden>
+              Install on Android
+            </button>
+          </div>
+
+          <div class="profile-actions">
+            <button type="button" class="secondary-btn pressable" id="resetDemoBtn">Restore sample tasks</button>
+          </div>
         </div>
       </section>
 
@@ -235,26 +305,72 @@
             </label>
             <div class="field-row">
               <label class="field">
-                <span>Category</span>
-                <select id="taskCategoryInput">
-                  <option value="Work|Work|blue">Work</option>
-                  <option value="Personal|Home|coral">Personal · Home</option>
-                  <option value="Travel|Trip|green">Travel · Trip</option>
-                  <option value="Design|Design|purple">Design</option>
-                </select>
+                <span>Date</span>
+                <input type="date" id="taskDateInput" required />
               </label>
               <label class="field">
                 <span>Time</span>
                 <input type="time" id="taskTimeInput" />
               </label>
             </div>
+            <label class="field">
+              <span>Category</span>
+              <select id="taskCategoryInput">
+                <option value="Work|Work|blue">Work</option>
+                <option value="Study|Study|indigo">Study</option>
+                <option value="Sleep|Sleep|slate">Sleep</option>
+                <option value="Eat|Eat|amber">Eat</option>
+                <option value="Fitness|Fitness|teal">Fitness</option>
+                <option value="Health|Health|rose">Health</option>
+                <option value="Personal|Home|coral">Personal · Home</option>
+                <option value="Travel|Trip|green">Travel · Trip</option>
+                <option value="Design|Design|purple">Design</option>
+                <option value="Errands|Errands|sky">Errands</option>
+              </select>
+            </label>
             <label class="checkbox-inline">
               <input type="checkbox" id="taskAnytimeInput" />
-              <span>Flexible (“today”, no specific time)</span>
+              <span>Flexible (“anytime”, no specific clock time)</span>
             </label>
             <div class="sheet-actions">
               <button type="button" class="danger-outline-btn pressable" id="deleteTaskSheetBtn" hidden>Delete</button>
-              <button type="submit" class="cta-btn pressable" id="submitTaskBtn">Add to Today</button>
+              <button type="submit" class="cta-btn pressable" id="submitTaskBtn">Add task</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <!-- Add / Edit Profile Name Bottom Sheet -->
+      <div class="sheet-backdrop" id="profileModalBackdrop" aria-hidden="true">
+        <div class="task-sheet" role="dialog" aria-modal="true" aria-labelledby="profileSheetTitle">
+          <div class="sheet-handle" aria-hidden="true"></div>
+          <div class="sheet-head">
+            <h2 id="profileSheetTitle">Add name</h2>
+            <button type="button" class="sheet-close pressable" id="closeProfileSheetBtn" aria-label="Close">✕</button>
+          </div>
+          <form id="profileForm" class="sheet-form">
+            <input type="hidden" id="profileIdInput" value="" />
+            <label class="field">
+              <span>Name</span>
+              <input type="text" id="profileNameInput" placeholder="e.g. Alex Rivera" required maxlength="40" />
+            </label>
+            <label class="field">
+              <span>Role or label (optional)</span>
+              <input type="text" id="profileRoleInput" placeholder="e.g. Product Designer · Personal" maxlength="50" />
+            </label>
+            <div class="field">
+              <span>Avatar color</span>
+              <div class="color-swatches" id="profileColorSwatches" role="radiogroup" aria-label="Avatar color">
+                <button type="button" class="swatch swatch-blue is-selected" data-color="blue" aria-label="Blue"></button>
+                <button type="button" class="swatch swatch-coral" data-color="coral" aria-label="Coral"></button>
+                <button type="button" class="swatch swatch-green" data-color="green" aria-label="Green"></button>
+                <button type="button" class="swatch swatch-purple" data-color="purple" aria-label="Purple"></button>
+                <button type="button" class="swatch swatch-dark" data-color="dark" aria-label="Dark"></button>
+              </div>
+            </div>
+            <div class="sheet-actions">
+              <button type="button" class="danger-outline-btn pressable" id="deleteProfileBtn" hidden>Delete</button>
+              <button type="submit" class="cta-btn pressable" id="submitProfileBtn">Save name</button>
             </div>
           </form>
         </div>
