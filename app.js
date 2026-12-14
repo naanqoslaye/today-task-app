@@ -1,7 +1,8 @@
 (() => {
   "use strict";
 
-  const STORAGE_KEY = "today_motion_tasks_v1";
+  const STORAGE_KEY = "today_tasks_premium_v2";
+  const FOCUS_KEY = "today_focus_mode_v2";
 
   const DEFAULT_TASKS = [
     {
@@ -51,37 +52,21 @@
     },
   ];
 
-  // App state
   const state = {
     tasks: loadTasks(),
-    focusMode: false,
+    focusMode: loadFocusMode(),
     editMode: false,
     activeTab: "today",
     searchQuery: "",
     searchFilter: "All",
-    rules: {
-      easing: true,
-      stagger: true,
-      press: true,
-      duration: true,
-      origin: true,
-    },
+    selectedDayOffset: 0,
+    deferredInstallPrompt: null,
   };
 
-  // DOM references
   const els = {
-    body: document.body,
-    modePills: document.querySelectorAll(".mode-pill"),
-    activeBadge: document.getElementById("activeBadge"),
-    activeBadgeText: document.getElementById("activeBadgeText"),
-    ruleCheckboxes: document.querySelectorAll('input[data-rule]'),
-    testBtns: document.querySelectorAll(".test-btn"),
-    replayAllBtn: document.getElementById("replayAllBtn"),
-
     appDateLabel: document.getElementById("appDateLabel"),
     appScreenTitle: document.getElementById("appScreenTitle"),
     syncBanner: document.getElementById("syncBanner"),
-    syncStatusTitle: document.getElementById("syncStatusTitle"),
     syncCountText: document.getElementById("syncCountText"),
     taskList: document.getElementById("taskList"),
     emptyState: document.getElementById("emptyState"),
@@ -101,6 +86,7 @@
     tabPanels: document.querySelectorAll(".tab-panel"),
 
     weekStrip: document.getElementById("weekStrip"),
+    timelineHeading: document.getElementById("timelineHeading"),
     timelineList: document.getElementById("timelineList"),
 
     searchInput: document.getElementById("searchInput"),
@@ -110,19 +96,33 @@
     statTotal: document.getElementById("statTotal"),
     statDone: document.getElementById("statDone"),
     statFocus: document.getElementById("statFocus"),
+    progressPercent: document.getElementById("progressPercent"),
+    progressFill: document.getElementById("progressFill"),
+    pwaStatusLabel: document.getElementById("pwaStatusLabel"),
+    installCard: document.getElementById("installCard"),
+    installHint: document.getElementById("installHint"),
+    installAppBtn: document.getElementById("installAppBtn"),
 
     taskModalBackdrop: document.getElementById("taskModalBackdrop"),
+    sheetTitle: document.getElementById("sheetTitle"),
     closeSheetBtn: document.getElementById("closeSheetBtn"),
-    newTaskForm: document.getElementById("newTaskForm"),
+    taskForm: document.getElementById("taskForm"),
+    taskIdInput: document.getElementById("taskIdInput"),
     taskTitleInput: document.getElementById("taskTitleInput"),
     taskCategoryInput: document.getElementById("taskCategoryInput"),
     taskTimeInput: document.getElementById("taskTimeInput"),
+    taskAnytimeInput: document.getElementById("taskAnytimeInput"),
+    deleteTaskSheetBtn: document.getElementById("deleteTaskSheetBtn"),
+    submitTaskBtn: document.getElementById("submitTaskBtn"),
 
     appToast: document.getElementById("appToast"),
   };
 
   let toastTimer = null;
 
+  /* ------------------------------------------------------------------------
+     Persistence & Formatting Helpers
+     ------------------------------------------------------------------------ */
   function loadTasks() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -138,8 +138,39 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state.tasks));
     } catch {
-      // Ignore storage quota errors
+      // Ignore storage errors
     }
+  }
+
+  function loadFocusMode() {
+    try {
+      return localStorage.getItem(FOCUS_KEY) === "1";
+    } catch {
+      return false;
+    }
+  }
+
+  function saveFocusMode(val) {
+    try {
+      localStorage.setItem(FOCUS_KEY, val ? "1" : "0");
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function formatTodayEyebrow() {
+    const now = new Date();
+    const weekday = now.toLocaleDateString(undefined, { weekday: "long" });
+    const day = now.getDate();
+    const month = now.toLocaleDateString(undefined, { month: "short" });
+    return `${weekday}, ${day} ${month}`;
+  }
+
+  function formatMonthYear() {
+    return new Date().toLocaleDateString(undefined, {
+      month: "long",
+      year: "numeric",
+    });
   }
 
   function showToast(message) {
@@ -151,66 +182,27 @@
     }, 2200);
   }
 
-  /* ------------------------------------------------------------------------
-     Motion Rules Controller (Cheap vs Premium + Per-Rule Overrides)
-     ------------------------------------------------------------------------ */
-  function syncMotionAttributes() {
-    const ruleKeys = Object.keys(state.rules);
-    let enabledCount = 0;
-
-    ruleKeys.forEach((key) => {
-      const on = state.rules[key];
-      if (on) enabledCount++;
-      els.body.dataset[`rule${capitalize(key)}`] = on ? "on" : "off";
-      const input = document.querySelector(`input[data-rule="${key}"]`);
-      if (input) input.checked = on;
-    });
-
-    const isAllPremium = enabledCount === ruleKeys.length;
-    const isAllCheap = enabledCount === 0;
-
-    els.modePills.forEach((btn) => {
-      const mode = btn.dataset.mode;
-      const active =
-        (mode === "premium" && isAllPremium) ||
-        (mode === "cheap" && isAllCheap);
-      btn.classList.toggle("is-active", active);
-      btn.setAttribute("aria-pressed", String(active));
-    });
-
-    if (isAllPremium) {
-      els.activeBadge.classList.remove("is-cheap");
-      els.activeBadge.querySelector(".badge-icon").textContent = "✓";
-      els.activeBadgeText.textContent = "Premium";
-    } else if (isAllCheap) {
-      els.activeBadge.classList.add("is-cheap");
-      els.activeBadge.querySelector(".badge-icon").textContent = "✕";
-      els.activeBadgeText.textContent = "Cheap";
-    } else {
-      els.activeBadge.classList.remove("is-cheap");
-      els.activeBadge.querySelector(".badge-icon").textContent = "✦";
-      els.activeBadgeText.textContent = `Custom (${enabledCount}/5)`;
-    }
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
   }
 
-  function setGlobalMode(mode) {
-    const value = mode === "premium";
-    Object.keys(state.rules).forEach((key) => {
-      state.rules[key] = value;
-    });
-    syncMotionAttributes();
-    switchTab("today");
-    replayEntrance({ banner: true, cards: true });
-  }
-
-  function capitalize(str) {
-    return str.charAt(0).toUpperCase() + str.slice(1);
+  function compareTaskTime(a, b) {
+    const toMinutes = (timeStr) => {
+      const m = /^(\d{1,2}):(\d{2})$/.exec(String(timeStr).trim());
+      if (!m) return 24 * 60 + 1;
+      return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+    };
+    return toMinutes(a.time) - toMinutes(b.time);
   }
 
   /* ------------------------------------------------------------------------
-     Render Functions
+     Rendering
      ------------------------------------------------------------------------ */
-  function createTaskCardElement(task, index, { animate = false, allowDelete = false } = {}) {
+  function createTaskCard(task, index, { animate = false, allowDelete = false } = {}) {
     const li = document.createElement("li");
     li.className = `task-card theme-${task.theme}${task.done ? " is-done" : ""}${
       animate ? " animate-in" : ""
@@ -226,15 +218,18 @@
       task.done ? `Mark "${task.title}" incomplete` : `Complete "${task.title}"`
     );
     checkBtn.innerHTML = `
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <polyline points="20 6 9 17 4 12"></polyline>
       </svg>
     `;
-    checkBtn.addEventListener("click", () => toggleTaskDone(task.id));
+    checkBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleTaskDone(task.id);
+    });
 
     const body = document.createElement("div");
     body.className = "task-body";
-    body.addEventListener("click", () => toggleTaskDone(task.id));
+    body.addEventListener("click", () => openTaskSheet(task));
 
     const title = document.createElement("p");
     title.className = "task-title";
@@ -245,7 +240,6 @@
     meta.textContent = `${task.category} · ${task.time}`;
 
     body.append(title, meta);
-
     li.append(checkBtn, body);
 
     if (allowDelete) {
@@ -254,7 +248,10 @@
       delBtn.className = "task-delete-btn pressable";
       delBtn.setAttribute("aria-label", `Delete ${task.title}`);
       delBtn.textContent = "✕";
-      delBtn.addEventListener("click", () => deleteTask(task.id, li));
+      delBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        deleteTask(task.id, li);
+      });
       li.append(delBtn);
     } else {
       const pill = document.createElement("span");
@@ -270,33 +267,72 @@
     els.taskList.innerHTML = "";
 
     const total = state.tasks.length;
-    const remaining = state.tasks.filter((t) => !t.done).length;
-    const completed = total - remaining;
+    const completed = state.tasks.filter((t) => t.done).length;
+    const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
 
-    els.syncCountText.textContent =
-      total === 1 ? "1 task for today" : `${total} tasks for today`;
+    if (total === 0) {
+      els.syncCountText.textContent = "No tasks for today";
+    } else if (completed > 0) {
+      els.syncCountText.textContent = `${completed} of ${total} completed`;
+    } else {
+      els.syncCountText.textContent =
+        total === 1 ? "1 task for today" : `${total} tasks for today`;
+    }
 
     els.emptyState.hidden = total > 0;
 
     state.tasks.forEach((task, index) => {
-      const card = createTaskCardElement(task, index, {
-        animate,
-        allowDelete: state.editMode,
-      });
-      els.taskList.append(card);
+      els.taskList.append(
+        createTaskCard(task, index, { animate, allowDelete: state.editMode })
+      );
     });
 
-    // Update Profile stats & secondary tabs
+    // Update Profile metrics
     els.statTotal.textContent = String(total);
     els.statDone.textContent = String(completed);
     els.statFocus.textContent = state.focusMode ? "On" : "Off";
+    els.progressPercent.textContent = `${pct}%`;
+    els.progressFill.style.width = `${pct}%`;
 
     renderCalendarTimeline();
     renderSearchResults();
   }
 
+  function renderWeekStrip() {
+    els.weekStrip.innerHTML = "";
+    const today = new Date();
+    for (let offset = -2; offset <= 4; offset++) {
+      const d = new Date(today);
+      d.setDate(today.getDate() + offset);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `day-chip pressable${
+        offset === state.selectedDayOffset ? " is-selected" : ""
+      }`;
+      btn.dataset.offset = String(offset);
+      const label = d.toLocaleDateString(undefined, { weekday: "short" });
+      btn.innerHTML = `<span>${escapeHtml(label)}</span><strong>${d.getDate()}</strong>`;
+      btn.addEventListener("click", () => {
+        state.selectedDayOffset = offset;
+        renderWeekStrip();
+        renderCalendarTimeline();
+      });
+      els.weekStrip.append(btn);
+    }
+  }
+
   function renderCalendarTimeline() {
     els.timelineList.innerHTML = "";
+    const d = new Date();
+    d.setDate(d.getDate() + state.selectedDayOffset);
+    const headingDate = d.toLocaleDateString(undefined, {
+      weekday: "long",
+      month: "short",
+      day: "numeric",
+    });
+    els.timelineHeading.textContent =
+      state.selectedDayOffset === 0 ? `Today · ${headingDate}` : headingDate;
+
     const sorted = [...state.tasks].sort(compareTaskTime);
     if (!sorted.length) {
       const empty = document.createElement("li");
@@ -308,7 +344,7 @@
 
     sorted.forEach((task) => {
       const li = document.createElement("li");
-      li.className = `timeline-row theme-${task.theme}`;
+      li.className = `timeline-row theme-${task.theme}${task.done ? " is-done" : ""}`;
       li.innerHTML = `
         <span class="timeline-time">${escapeHtml(task.time)}</span>
         <span class="timeline-dot"></span>
@@ -341,16 +377,8 @@
     }
 
     matches.forEach((task, index) => {
-      els.searchResults.append(createTaskCardElement(task, index));
+      els.searchResults.append(createTaskCard(task, index));
     });
-  }
-
-  function escapeHtml(str) {
-    return str
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
   }
 
   /* ------------------------------------------------------------------------
@@ -367,12 +395,11 @@
   function deleteTask(id, cardEl) {
     if (cardEl) {
       cardEl.classList.add("is-removing");
-      const delay = state.rules.duration ? 220 : 600;
       setTimeout(() => {
         state.tasks = state.tasks.filter((t) => t.id !== id);
         saveTasks();
         renderTasks({ animate: false });
-      }, delay);
+      }, 220);
     } else {
       state.tasks = state.tasks.filter((t) => t.id !== id);
       saveTasks();
@@ -380,18 +407,7 @@
     }
   }
 
-  function compareTaskTime(a, b) {
-    const parseMinutes = (timeStr) => {
-      const match = /^(\d{1,2}):(\d{2})$/.exec(String(timeStr).trim());
-      if (!match) return 24 * 60 + 1; // "today" goes after timed items
-      return parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
-    };
-    return parseMinutes(a.time) - parseMinutes(b.time);
-  }
-
-  function toggleFocusMode(forceState) {
-    state.focusMode =
-      typeof forceState === "boolean" ? forceState : !state.focusMode;
+  function applyFocusModeUI() {
     els.focusToggle.setAttribute("aria-checked", String(state.focusMode));
     els.focusCard.classList.toggle("is-focus-on", state.focusMode);
     els.focusSubtext.textContent = state.focusMode
@@ -400,13 +416,16 @@
     els.statFocus.textContent = state.focusMode ? "On" : "Off";
   }
 
-  /* ------------------------------------------------------------------------
-     Animations & Live Demos for Rules 1–5
-     ------------------------------------------------------------------------ */
+  function toggleFocusMode() {
+    state.focusMode = !state.focusMode;
+    saveFocusMode(state.focusMode);
+    applyFocusModeUI();
+  }
+
   function replayEntrance({ banner = true, cards = true } = {}) {
     if (banner) {
       els.syncBanner.classList.remove("animate-in");
-      void els.syncBanner.offsetWidth; // force reflow
+      void els.syncBanner.offsetWidth;
       els.syncBanner.classList.add("animate-in");
     }
     if (cards) {
@@ -414,37 +433,8 @@
     }
   }
 
-  function runRuleDemo(demo) {
-    closeMenu();
-    switchTab("today");
-
-    switch (demo) {
-      case "easing":
-        replayEntrance({ banner: true, cards: false });
-        break;
-      case "stagger":
-        replayEntrance({ banner: false, cards: true });
-        break;
-      case "press":
-        // Visually press & release the "+ New task" button
-        els.newTaskBtn.classList.remove("is-pressed");
-        void els.newTaskBtn.offsetWidth;
-        els.newTaskBtn.classList.add("is-pressed");
-        setTimeout(() => {
-          els.newTaskBtn.classList.remove("is-pressed");
-        }, 170);
-        break;
-      case "duration":
-        toggleFocusMode();
-        break;
-      case "origin":
-        toggleMenu();
-        break;
-    }
-  }
-
   /* ------------------------------------------------------------------------
-     Overflow Menu (Rule 5)
+     Overflow Menu (Rule 5: anchored to top-right trigger button)
      ------------------------------------------------------------------------ */
   function openMenu() {
     els.overflowMenu.classList.add("is-open");
@@ -466,7 +456,7 @@
     }
   }
 
-  function handleMenuAction(action) {
+  async function handleMenuAction(action) {
     closeMenu();
 
     if (action === "edit") {
@@ -483,14 +473,24 @@
       const summary = state.tasks
         .map((t) => `${t.done ? "[x]" : "[ ]"} ${t.title} (${t.category} · ${t.time})`)
         .join("\n");
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(summary).then(
-          () => showToast("Today’s list copied to clipboard"),
-          () => showToast("Ready to share Today’s list")
-        );
-      } else {
-        showToast("Ready to share Today’s list");
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: "Today's Tasks", text: summary });
+          return;
+        } catch {
+          // User cancelled share sheet or unsupported; fall back silently
+        }
       }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        try {
+          await navigator.clipboard.writeText(summary);
+          showToast("Copied today's tasks");
+          return;
+        } catch {
+          // ignore
+        }
+      }
+      showToast("Ready to share today's tasks");
     } else if (action === "delete-done") {
       const before = state.tasks.length;
       state.tasks = state.tasks.filter((t) => !t.done);
@@ -506,37 +506,63 @@
   }
 
   /* ------------------------------------------------------------------------
-     New Task Sheet Modal
+     Create / Edit Bottom Sheet
      ------------------------------------------------------------------------ */
-  function openTaskSheet() {
+  function syncAnytimeField() {
+    const flexible = els.taskAnytimeInput.checked;
+    els.taskTimeInput.disabled = flexible;
+    els.taskTimeInput.style.opacity = flexible ? "0.45" : "1";
+  }
+
+  function openTaskSheet(existingTask = null) {
     closeMenu();
+
+    if (existingTask && existingTask.id) {
+      els.sheetTitle.textContent = "Edit task";
+      els.submitTaskBtn.textContent = "Save changes";
+      els.taskIdInput.value = existingTask.id;
+      els.taskTitleInput.value = existingTask.title;
+      els.taskCategoryInput.value = `${existingTask.category}|${existingTask.pill}|${existingTask.theme}`;
+
+      const isTimed = /^\d{2}:\d{2}$/.test(existingTask.time);
+      els.taskAnytimeInput.checked = !isTimed;
+      els.taskTimeInput.value = isTimed ? existingTask.time : "18:00";
+      els.deleteTaskSheetBtn.hidden = false;
+    } else {
+      els.sheetTitle.textContent = "New task";
+      els.submitTaskBtn.textContent = "Add to Today";
+      els.taskIdInput.value = "";
+      els.taskForm.reset();
+      els.taskAnytimeInput.checked = false;
+      els.taskTimeInput.value = "18:00";
+      els.deleteTaskSheetBtn.hidden = true;
+    }
+
+    syncAnytimeField();
     els.taskModalBackdrop.classList.add("is-open");
     els.taskModalBackdrop.setAttribute("aria-hidden", "false");
-    setTimeout(() => els.taskTitleInput.focus(), 120);
+    setTimeout(() => els.taskTitleInput.focus(), 140);
   }
 
   function closeTaskSheet() {
     els.taskModalBackdrop.classList.remove("is-open");
     els.taskModalBackdrop.setAttribute("aria-hidden", "true");
-    els.newTaskForm.reset();
-    els.taskTimeInput.value = "18:30";
   }
 
   /* ------------------------------------------------------------------------
      Bottom Navigation Tabs
      ------------------------------------------------------------------------ */
-  const TAB_TITLES = {
-    today: { date: "Wednesday, 10 Dec", title: "Today" },
-    calendar: { date: "December 2026", title: "Schedule" },
-    search: { date: "Find quickly", title: "Search" },
-    profile: { date: "Workspace", title: "Profile" },
-  };
-
   function switchTab(tabName) {
     state.activeTab = tabName;
     closeMenu();
 
-    const meta = TAB_TITLES[tabName] || TAB_TITLES.today;
+    const headers = {
+      today: { date: formatTodayEyebrow(), title: "Today" },
+      calendar: { date: formatMonthYear(), title: "Schedule" },
+      search: { date: "Find quickly", title: "Search" },
+      profile: { date: "Workspace", title: "Profile" },
+    };
+    const meta = headers[tabName] || headers.today;
     els.appDateLabel.textContent = meta.date;
     els.appScreenTitle.textContent = meta.title;
 
@@ -545,81 +571,134 @@
     });
 
     els.tabPanels.forEach((panel) => {
-      const isMatch = panel.dataset.tabPanel === tabName;
-      panel.hidden = !isMatch;
-      panel.classList.toggle("is-active", isMatch);
+      const match = panel.dataset.tabPanel === tabName;
+      panel.hidden = !match;
+      panel.classList.toggle("is-active", match);
+    });
+
+    if (tabName === "today") {
+      replayEntrance({ banner: false, cards: true });
+    }
+  }
+
+  /* ------------------------------------------------------------------------
+     Android PWA Service Worker & Install Prompt
+     ------------------------------------------------------------------------ */
+  function setupPWA() {
+    const isStandalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.navigator.standalone === true;
+
+    if (isStandalone) {
+      els.pwaStatusLabel.textContent = "Installed Android / Web App · Offline ready";
+      els.installCard.hidden = true;
+    }
+
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {
+        // Ignore registration error when opened via file://
+      });
+    }
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      state.deferredInstallPrompt = e;
+      els.installAppBtn.hidden = false;
+      els.installHint.textContent =
+        "Ready to install! Tap below to add Today as a full-screen Android app.";
+    });
+
+    window.addEventListener("appinstalled", () => {
+      state.deferredInstallPrompt = null;
+      els.installCard.hidden = true;
+      els.pwaStatusLabel.textContent = "Installed App · Offline ready";
+      showToast("Today app installed");
+    });
+
+    els.installAppBtn.addEventListener("click", async () => {
+      if (!state.deferredInstallPrompt) return;
+      state.deferredInstallPrompt.prompt();
+      const { outcome } = await state.deferredInstallPrompt.userChoice;
+      state.deferredInstallPrompt = null;
+      els.installAppBtn.hidden = true;
+      if (outcome === "accepted") {
+        showToast("Installing Today app...");
+      }
     });
   }
 
   /* ------------------------------------------------------------------------
-     Event Listeners
+     Event Binding
      ------------------------------------------------------------------------ */
   function bindEvents() {
-    // Global Cheap vs Premium mode pills
-    els.modePills.forEach((btn) => {
-      btn.addEventListener("click", () => setGlobalMode(btn.dataset.mode));
-    });
-
-    // Individual rule switches
-    els.ruleCheckboxes.forEach((checkbox) => {
-      checkbox.addEventListener("change", (e) => {
-        const key = e.target.dataset.rule;
-        state.rules[key] = e.target.checked;
-        syncMotionAttributes();
-      });
-    });
-
-    // Individual Test buttons
-    els.testBtns.forEach((btn) => {
-      btn.addEventListener("click", () => runRuleDemo(btn.dataset.demo));
-    });
-
-    // Replay all entrance animations
-    els.replayAllBtn.addEventListener("click", () => {
-      switchTab("today");
+    els.syncBanner.addEventListener("click", () => {
       replayEntrance({ banner: true, cards: true });
+      showToast("All tasks synced locally");
     });
 
-    // Focus mode toggle
-    els.focusToggle.addEventListener("click", () => toggleFocusMode());
-
-    // New task modal
-    els.newTaskBtn.addEventListener("click", openTaskSheet);
+    els.focusToggle.addEventListener("click", toggleFocusMode);
+    els.newTaskBtn.addEventListener("click", () => openTaskSheet());
     els.closeSheetBtn.addEventListener("click", closeTaskSheet);
+    els.taskAnytimeInput.addEventListener("change", syncAnytimeField);
+
     els.taskModalBackdrop.addEventListener("click", (e) => {
       if (e.target === els.taskModalBackdrop) closeTaskSheet();
     });
 
-    els.newTaskForm.addEventListener("submit", (e) => {
+    els.deleteTaskSheetBtn.addEventListener("click", () => {
+      const id = els.taskIdInput.value;
+      if (!id) return;
+      closeTaskSheet();
+      deleteTask(id);
+      showToast("Task deleted");
+    });
+
+    els.taskForm.addEventListener("submit", (e) => {
       e.preventDefault();
       const title = els.taskTitleInput.value.trim();
       if (!title) return;
+
       const [category, pill, theme] = els.taskCategoryInput.value.split("|");
-      const time = els.taskTimeInput.value.trim() || "today";
+      const time = els.taskAnytimeInput.checked
+        ? "today"
+        : els.taskTimeInput.value || "today";
+      const existingId = els.taskIdInput.value;
 
-      state.tasks.push({
-        id: `t_${Date.now()}`,
-        title,
-        category,
-        pill,
-        time,
-        theme,
-        done: false,
-      });
-      saveTasks();
-      closeTaskSheet();
-      renderTasks({ animate: false });
-
-      // Animate just the newly added card in
-      const lastCard = els.taskList.lastElementChild;
-      if (lastCard) {
-        lastCard.style.setProperty("--i", "0");
-        lastCard.classList.add("animate-in");
+      if (existingId) {
+        const target = state.tasks.find((t) => t.id === existingId);
+        if (target) {
+          target.title = title;
+          target.category = category;
+          target.pill = pill;
+          target.theme = theme;
+          target.time = time;
+        }
+        saveTasks();
+        closeTaskSheet();
+        renderTasks({ animate: false });
+        showToast("Task updated");
+      } else {
+        state.tasks.push({
+          id: `t_${Date.now()}`,
+          title,
+          category,
+          pill,
+          time,
+          theme,
+          done: false,
+        });
+        saveTasks();
+        closeTaskSheet();
+        renderTasks({ animate: false });
+        const lastCard = els.taskList.lastElementChild;
+        if (lastCard) {
+          lastCard.style.setProperty("--i", "0");
+          lastCard.classList.add("animate-in");
+        }
+        showToast("Task added to Today");
       }
-      showToast("Task added to Today");
     });
 
-    // Overflow menu
     els.overflowBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       toggleMenu();
@@ -627,8 +706,7 @@
 
     els.overflowMenu.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-action]");
-      if (!btn) return;
-      handleMenuAction(btn.dataset.action);
+      if (btn) handleMenuAction(btn.dataset.action);
     });
 
     document.addEventListener("click", (e) => {
@@ -648,23 +726,10 @@
       }
     });
 
-    // Bottom navigation
     els.navBtns.forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
     });
 
-    // Calendar day selector
-    els.weekStrip.addEventListener("click", (e) => {
-      const chip = e.target.closest(".day-chip");
-      if (!chip) return;
-      els.weekStrip
-        .querySelectorAll(".day-chip")
-        .forEach((c) => c.classList.remove("is-selected"));
-      chip.classList.add("is-selected");
-      showToast(`Viewing ${chip.dataset.day}`);
-    });
-
-    // Search & filter
     els.searchInput.addEventListener("input", (e) => {
       state.searchQuery = e.target.value;
       renderSearchResults();
@@ -673,31 +738,38 @@
     els.filterChips.forEach((chip) => {
       chip.addEventListener("click", () => {
         state.searchFilter = chip.dataset.filter;
-        els.filterChips.forEach((c) => c.classList.remove("is-active"));
-        chip.classList.add("is-active");
+        els.filterChips.forEach((c) => c.classList.toggle("is-active", c === chip));
         renderSearchResults();
       });
     });
 
-    // Restore / reset demo tasks
-    const resetDemo = () => {
+    const resetSampleTasks = () => {
       state.tasks = structuredClone(DEFAULT_TASKS);
       state.editMode = false;
       els.editMenuLabel.textContent = "Edit list";
       saveTasks();
       switchTab("today");
       replayEntrance({ banner: true, cards: true });
-      showToast("Restored 5 demo tasks");
+      showToast("Restored sample tasks");
     };
 
-    els.restoreSampleBtn.addEventListener("click", resetDemo);
-    els.resetDemoBtn.addEventListener("click", resetDemo);
+    els.restoreSampleBtn.addEventListener("click", resetSampleTasks);
+    els.resetDemoBtn.addEventListener("click", resetSampleTasks);
   }
 
   /* ------------------------------------------------------------------------
      Init
      ------------------------------------------------------------------------ */
-  syncMotionAttributes();
+  els.appDateLabel.textContent = formatTodayEyebrow();
+  applyFocusModeUI();
+  renderWeekStrip();
   bindEvents();
+  setupPWA();
   replayEntrance({ banner: true, cards: true });
+
+  // Support Android App Shortcut ("New task")
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("action") === "new") {
+    setTimeout(() => openTaskSheet(), 250);
+  }
 })();
